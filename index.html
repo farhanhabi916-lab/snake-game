@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<title>3D Snake</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #07120b;
+    font-family: Arial, sans-serif;
+    touch-action: none;
+}
+
+#game {
+    width: 100vw;
+    height: 100vh;
+    display: block;
+}
+
+#ui {
+    position: fixed;
+    top: 15px;
+    left: 15px;
+    z-index: 10;
+    color: white;
+    background: rgba(0,0,0,.45);
+    padding: 10px 15px;
+    border-radius: 14px;
+    backdrop-filter: blur(6px);
+    font-size: 18px;
+}
+
+#score {
+    font-weight: bold;
+}
+
+#best {
+    margin-top: 4px;
+    opacity: .8;
+}
+
+#message {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,.55);
+}
+
+.panel {
+    width: min(90%, 420px);
+    padding: 30px;
+    border-radius: 25px;
+    text-align: center;
+    color: white;
+    background: rgba(15,30,20,.94);
+    box-shadow: 0 20px 70px rgba(0,0,0,.6);
+}
+
+.panel h1 {
+    margin: 0 0 10px;
+    font-size: 42px;
+}
+
+.panel p {
+    opacity: .8;
+    line-height: 1.5;
+}
+
+button {
+    border: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+#startButton,
+#restartButton {
+    padding: 14px 28px;
+    border-radius: 15px;
+    color: white;
+    background: #21a64a;
+    font-size: 19px;
+    font-weight: bold;
+}
+
+#restartButton {
+    display: none;
+    margin-top: 10px;
+}
+
+#swipeHint {
+    margin-top: 14px;
+    font-size: 14px;
+    opacity: .65;
+}
+
+#touchControls {
+    position: fixed;
+    z-index: 15;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 190px;
+    height: 170px;
+    display: grid;
+    grid-template-columns: repeat(3, 60px);
+    grid-template-rows: repeat(3, 55px);
+    gap: 5px;
+}
+
+.control {
+    border-radius: 16px;
+    color: white;
+    background: rgba(20,40,25,.78);
+    border: 1px solid rgba(255,255,255,.2);
+    font-size: 27px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(8px);
+}
+
+.control:active {
+    transform: scale(.92);
+    background: rgba(50,150,70,.9);
+}
+
+.up {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.left {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+.down {
+    grid-column: 2;
+    grid-row: 3;
+}
+
+.right {
+    grid-column: 3;
+    grid-row: 2;
+}
+
+@media (min-width: 800px) {
+    #touchControls {
+        opacity: .55;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="ui">
+    <div id="score">Score: 0</div>
+    <div id="best">Best: 0</div>
+</div>
+
+<div id="touchControls">
+    <button class="control up" data-dir="up">▲</button>
+    <button class="control left" data-dir="left">◀</button>
+    <button class="control down" data-dir="down">▼</button>
+    <button class="control right" data-dir="right">▶</button>
+</div>
+
+<div id="message">
+    <div class="panel">
+        <h1 id="title">🐍 3D SNAKE</h1>
+
+        <p id="description">
+            Eat the apples and grow longer!
+            <br>
+            Swipe on your phone or use Arrow Keys / WASD.
+        </p>
+
+        <button id="startButton">PLAY</button>
+        <button id="restartButton">RESTART</button>
+
+        <div id="swipeHint">
+            📱 Swipe in any direction to turn
+        </div>
+    </div>
+</div>
+
+<script type="module">
+
+import * as THREE from
+"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
+
+/* =========================
+   BASIC THREE.JS SETUP
+========================= */
+
+const canvas = document.getElementById("game");
+
+const renderer = new THREE.WebGLRenderer({
+    canvas: canvas,
+    antialias: true,
+    powerPreference: "high-performance"
+});
+
+renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio, 1.7)
+);
+
+renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+);
+
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+
+scene.background = new THREE.Color(0x07140a);
+
+scene.fog = new THREE.Fog(
+    0x07140a,
+    30,
+    65
+);
+
+const camera = new THREE.PerspectiveCamera(
+    48,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    150
+);
+
+camera.position.set(
+    0,
+    25,
+    25
+);
+
+camera.lookAt(0, 0, 0);
+
+/* =========================
+   LIGHTING
+========================= */
+
+const hemiLight = new THREE.HemisphereLight(
+    0xbfe8ff,
+    0x173518,
+    2.2
+);
+
+scene.add(hemiLight);
+
+const sun = new THREE.DirectionalLight(
+    0xffffff,
+    3
+);
+
+sun.position.set(
+    10,
+    25,
+    10
+);
+
+sun.castShadow = true;
+
+sun.shadow.mapSize.width = 1024;
+sun.shadow.mapSize.height = 1024;
+
+sun.shadow.camera.left = -25;
+sun.shadow.camera.right = 25;
+sun.shadow.camera.top = 25;
+sun.shadow.camera.bottom = -25;
+
+scene.add(sun);
+
+/* =========================
+   GROUND
+========================= */
+
+const boardSize = 16;
+const tileSize = 1.5;
+
+const groundGeometry =
+    new THREE.BoxGeometry(
+        boardSize * tileSize + 2,
+        .6,
+        boardSize * tileSize + 2
+    );
+
+const groundMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x286b35,
+        roughness: .85
+    });
+
+const ground =
+    new THREE.Mesh(
+        groundGeometry,
+        groundMaterial
+    );
+
+ground.position.y = -0.4;
+ground.receiveShadow = true;
+
+scene.add(ground);
+
+/* =========================
+   GRID
+========================= */
+
+const grid = new THREE.GridHelper(
+    boardSize * tileSize,
+    boardSize,
+    0x72c77d,
+    0x397143
+);
+
+grid.position.y = -0.08;
+
+scene.add(grid);
+
+/* =========================
+   BOARD BORDER
+========================= */
+
+const borderMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x173b1d,
+        roughness: .7
+    });
+
+function makeBorder(x, z, sx, sz) {
+
+    const geo = new THREE.BoxGeometry(
+        sx,
+        1,
+        sz
+    );
+
+    const mesh =
+        new THREE.Mesh(
+            geo,
+            borderMaterial
+        );
+
+    mesh.position.set(
+        x,
+        .25,
+        z
+    );
+
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    scene.add(mesh);
+}
+
+const half =
+    boardSize * tileSize / 2 + .5;
+
+makeBorder(0, -half, boardSize * tileSize + 2, .7);
+makeBorder(0, half, boardSize * tileSize + 2, .7);
+makeBorder(-half, 0, .7, boardSize * tileSize + 2);
+makeBorder(half, 0, .7, boardSize * tileSize + 2);
+
+/* =========================
+   SNAKE
+========================= */
+
+let snake = [];
+let snakeMeshes = [];
+
+const snakeMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x35d45b,
+        roughness: .35,
+        metalness: .05
+    });
+
+const headMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x4df56d,
+        roughness: .3
+    });
+
+function createSnakePart(isHead) {
+
+    const group = new THREE.Group();
+
+    const bodyGeometry =
+        new THREE.SphereGeometry(
+            isHead ? .58 : .52,
+            18,
+            14
+        );
+
+    const body =
+        new THREE.Mesh(
+            bodyGeometry,
+            isHead ? headMaterial : snakeMaterial
+        );
+
+    body.scale.y = .9;
+
+    body.castShadow = true;
+    body.receiveShadow = true;
+
+    group.add(body);
+
+    if (isHead) {
+
+        const eyeGeometry =
+            new THREE.SphereGeometry(
+                .10,
+                10,
+                8
+            );
+
+        const eyeMaterial =
+            new THREE.MeshStandardMaterial({
+                color: 0x050505,
+                roughness: .2
+            });
+
+        const eye1 =
+            new THREE.Mesh(
+                eyeGeometry,
+                eyeMaterial
+            );
+
+        const eye2 =
+            new THREE.Mesh(
+                eyeGeometry,
+                eyeMaterial
+            );
+
+        eye1.position.set(
+            -.20,
+            .20,
+            -.43
+        );
+
+        eye2.position.set(
+            .20,
+            .20,
+            -.43
+        );
+
+        group.add(eye1);
+        group.add(eye2);
+    }
+
+    return group;
+}
+
+function rebuildSnakeMeshes() {
+
+    for (const mesh of snakeMeshes) {
+        scene.remove(mesh);
+    }
+
+    snakeMeshes = [];
+
+    for (let i = 0; i < snake.length; i++) {
+
+        const mesh =
+            createSnakePart(i === 0);
+
+        mesh.position.copy(
+            gridToWorld(
+                snake[i].x,
+                snake[i].z
+            )
+        );
+
+        scene.add(mesh);
+
+        snakeMeshes.push(mesh);
+    }
+}
+
+/* =========================
+   APPLE
+========================= */
+
+let apple = null;
+let applePosition = {
+    x: 5,
+    z: 5
+};
+
+function createApple() {
+
+    const group = new THREE.Group();
+
+    const appleMaterial =
+        new THREE.MeshStandardMaterial({
+            color: 0xff2525,
+            roughness: .25,
+            metalness: .05
+        });
+
+    const appleGeo =
+        new THREE.SphereGeometry(
+            .52,
+            24,
+            18
+        );
+
+    const body =
+        new THREE.Mesh(
+            appleGeo,
+            appleMaterial
+        );
+
+    body.scale.set(
+        1,
+        .9,
+        1
+    );
+
+    body.castShadow = true;
+
+    group.add(body);
+
+    const stemGeo =
+        new THREE.CylinderGeometry(
+            .07,
+            .09,
+            .45,
+            10
+        );
+
+    const stemMaterial =
+        new THREE.MeshStandardMaterial({
+            color: 0x57351c
+        });
+
+    const stem =
+        new THREE.Mesh(
+            stemGeo,
+            stemMaterial
+        );
+
+    stem.position.y = .55;
+
+    stem.castShadow = true;
+
+    group.add(stem);
+
+    const leafGeo =
+        new THREE.SphereGeometry(
+            .20,
+            12,
+            8
+        );
+
+    const leafMaterial =
+        new THREE.MeshStandardMaterial({
+            color: 0x2bc34a
+        });
+
+    const leaf =
+        new THREE.Mesh(
+            leafGeo,
+            leafMaterial
+        );
+
+    leaf.scale.set(
+        1.5,
+        .25,
+        .7
+    );
+
+    leaf.position.set(
+        .22,
+        .63,
+        0
+    );
+
+    leaf.rotation.z = -.35;
+
+    group.add(leaf);
+
+    scene.add(group);
+
+    return group;
+}
+
+apple = createApple();
+
+function placeApple() {
+
+    let valid = false;
+
+    while (!valid) {
+
+        applePosition.x =
+            Math.floor(
+                Math.random() * boardSize
+            ) - boardSize / 2;
+
+        applePosition.z =
+            Math.floor(
+                Math.random() * boardSize
+            ) - boardSize / 2;
+
+        valid = true;
+
+        for (const part of snake) {
+
+            if (
+                part.x === applePosition.x &&
+                part.z === applePosition.z
+            ) {
+                valid = false;
+                break;
+            }
+        }
+    }
+
+    apple.position.copy(
+        gridToWorld(
+            applePosition.x,
+            applePosition.z
+        )
+    );
+}
+
+function gridToWorld(x, z) {
+
+    return new THREE.Vector3(
+        x * tileSize,
+        .65,
+        z * tileSize
+    );
+}
+
+/* =========================
+   GAME VARIABLES
+========================= */
+
+let direction = {
+    x: 1,
+    z: 0
+};
+
+let nextDirection = {
+    x: 1,
+    z: 0
+};
+
+let running = false;
+
+let score = 0;
+
+let best =
+    Number(
+        localStorage.getItem("snake3DBest") || 0
+    );
+
+document.getElementById("best").textContent =
+    "Best: " + best;
+
+let moveDelay = 180;
+let lastMove = 0;
+
+/* =========================
+   START GAME
+========================= */
+
+function startGame() {
+
+    score = 0;
+
+    moveDelay = 180;
+
+    direction = {
+        x: 1,
+        z: 0
+    };
+
+    nextDirection = {
+        x: 1,
+        z: 0
+    };
+
+    snake = [
+        { x: -2, z: 0 },
+        { x: -3, z: 0 },
+        { x: -4, z: 0 }
+    ];
+
+    rebuildSnakeMeshes();
+
+    placeApple();
+
+    running = true;
+
+    document.getElementById("score").textContent =
+        "Score: 0";
+
+    document.getElementById("message").style.display =
+        "none";
+
+    lastMove = performance.now();
+}
+
+/* =========================
+   GAME OVER
+========================= */
+
+function gameOver() {
+
+    running = false;
+
+    if (score > best) {
+
+        best = score;
+
+        localStorage.setItem(
+            "snake3DBest",
+            best
+        );
+    }
+
+    document.getElementById("best").textContent =
+        "Best: " + best;
+
+    document.getElementById("title").textContent =
+        "GAME OVER";
+
+    document.getElementById("description").innerHTML =
+        "Your Score: <b>" +
+        score +
+        "</b><br><br>" +
+        "Try again and beat your best score!";
+
+    document.getElementById("startButton").style.display =
+        "none";
+
+    document.getElementById("restartButton").style.display =
+        "inline-block";
+
+    document.getElementById("message").style.display =
+        "flex";
+}
+
+/* =========================
+   CHANGE DIRECTION
+========================= */
+
+function setDirection(name) {
+
+    if (!running) return;
+
+    let newDirection;
+
+    if (name === "up") {
+
+        newDirection = {
+            x: 0,
+            z: -1
+        };
+
+    } else if (name === "down") {
+
+        newDirection = {
+            x: 0,
+            z: 1
+        };
+
+    } else if (name === "left") {
+
+        newDirection = {
+            x: -1,
+            z: 0
+        };
+
+    } else if (name === "right") {
+
+        newDirection = {
+            x: 1,
+            z: 0
+        };
+    }
+
+    // Prevent instant 180-degree turns
+    if (
+        newDirection.x === -direction.x &&
+        newDirection.z === -direction.z
+    ) {
+        return;
+    }
+
+    nextDirection = newDirection;
+}
+
+/* =========================
+   KEYBOARD CONTROLS
+========================= */
+
+window.addEventListener(
+    "keydown",
+    function(event) {
+
+        const key =
+            event.key.toLowerCase();
+
+        if (
+            key === "arrowup" ||
+            key === "w"
+        ) {
+
+            event.preventDefault();
+            setDirection("up");
+
+        } else if (
+            key === "arrowdown" ||
+            key === "s"
+        ) {
+
+            event.preventDefault();
+            setDirection("down");
+
+        } else if (
+            key === "arrowleft" ||
+            key === "a"
+        ) {
+
+            event.preventDefault();
+            setDirection("left");
+
+        } else if (
+            key === "arrowright" ||
+            key === "d"
+        ) {
+
+            event.preventDefault();
+            setDirection("right");
+        }
+    }
+);
+
+/* =========================
+   TOUCH BUTTON CONTROLS
+========================= */
+
+document
+.querySelectorAll(".control")
+.forEach(button => {
+
+    button.addEventListener(
+        "pointerdown",
+        function(event) {
+
+            event.preventDefault();
+
+            setDirection(
+                button.dataset.dir
+            );
+        }
+    );
+});
+
+/* =========================
+   SWIPE CONTROLS
+========================= */
+
+let touchStartX = 0;
+let touchStartY = 0;
+
+let touchEndX = 0;
+let touchEndY = 0;
+
+const SWIPE_DISTANCE = 30;
+
+document.addEventListener(
+    "touchstart",
+    function(event) {
+
+        if (
+            event.target.closest(
+                "#touchControls"
+            )
+        ) {
+            return;
+        }
+
+        const touch =
+            event.changedTouches[0];
+
+        touchStartX =
+            touch.clientX;
+
+        touchStartY =
+            touch.clientY;
+    },
+    {
+        passive: true
+    }
+);
+
+document.addEventListener(
+    "touchend",
+    function(event) {
+
+        if (
+            event.target.closest(
+                "#touchControls"
+            )
+        ) {
+            return;
+        }
+
+        const touch =
+            event.changedTouches[0];
+
+        touchEndX =
+            touch.clientX;
+
+        touchEndY =
+            touch.clientY;
+
+        handleSwipe();
+    },
+    {
+        passive: true
+    }
+);
+
+function handleSwipe() {
+
+    const dx =
+        touchEndX - touchStartX;
+
+    const dy =
+        touchEndY - touchStartY;
+
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+
+    if (
+        Math.max(absX, absY) <
+        SWIPE_DISTANCE
+    ) {
+        return;
+    }
+
+    if (absX > absY) {
+
+        if (dx > 0) {
+
+            setDirection("right");
+
+        } else {
+
+            setDirection("left");
+        }
+
+    } else {
+
+        if (dy > 0) {
+
+            setDirection("down");
+
+        } else {
+
+            setDirection("up");
+        }
+    }
+}
+
+/* =========================
+   MOVE SNAKE
+========================= */
+
+function moveSnake() {
+
+    direction = nextDirection;
+
+    const head = snake[0];
+
+    const newHead = {
+        x: head.x + direction.x,
+        z: head.z + direction.z
+    };
+
+    // Wall collision
+    const limit =
+        boardSize / 2;
+
+    if (
+        newHead.x < -limit ||
+        newHead.x >= limit ||
+        newHead.z < -limit ||
+        newHead.z >= limit
+    ) {
+
+        gameOver();
+        return;
+    }
+
+    // Body collision
+    for (
+        let i = 0;
+        i < snake.length;
+        i++
+    ) {
+
+        if (
+            snake[i].x === newHead.x &&
+            snake[i].z === newHead.z
+        ) {
+
+            gameOver();
+            return;
+        }
+    }
+
+    snake.unshift(newHead);
+
+    // Apple collision
+    if (
+        newHead.x === applePosition.x &&
+        newHead.z === applePosition.z
+    ) {
+
+        score++;
+
+        document.getElementById("score").textContent =
+            "Score: " + score;
+
+        moveDelay =
+            Math.max(
+                70,
+                180 - score * 4
+            );
+
+        placeApple();
+
+    } else {
+
+        snake.pop();
+    }
+
+    rebuildSnakeMeshes();
+}
+
+/* =========================
+   ANIMATION
+========================= */
+
+let previousTime = 0;
+
+function animate(time) {
+
+    requestAnimationFrame(animate);
+
+    const delta =
+        time - previousTime;
+
+    previousTime = time;
+
+    if (
+        running &&
+        time - lastMove >= moveDelay
+    ) {
+
+        moveSnake();
+
+        lastMove = time;
+    }
+
+    // Apple animation
+    if (apple) {
+
+        apple.rotation.y +=
+            0.015;
+
+        apple.position.y =
+            .65 +
+            Math.sin(time * .004) * .08;
+    }
+
+    // Small camera movement
+    camera.position.x =
+        Math.sin(time * .0003) * 2;
+
+    camera.lookAt(
+        0,
+        0,
+        0
+    );
+
+    renderer.render(
+        scene,
+        camera
+    );
+}
+
+requestAnimationFrame(animate);
+
+/* =========================
+   BUTTONS
+========================= */
+
+document
+.getElementById("startButton")
+.addEventListener(
+    "click",
+    startGame
+);
+
+document
+.getElementById("restartButton")
+.addEventListener(
+    "click",
+    startGame
+);
+
+/* =========================
+   RESIZE
+========================= */
+
+window.addEventListener(
+    "resize",
+    function() {
+
+        camera.aspect =
+            window.innerWidth /
+            window.innerHeight;
+
+        camera.updateProjectionMatrix();
+
+        renderer.setSize(
+            window.innerWidth,
+            window.innerHeight
+        );
+
+        renderer.setPixelRatio(
+            Math.min(
+                window.devicePixelRatio,
+                1.7
+            )
+        );
+    }
+);
+
+</script>
+
+</body>
+</html>
